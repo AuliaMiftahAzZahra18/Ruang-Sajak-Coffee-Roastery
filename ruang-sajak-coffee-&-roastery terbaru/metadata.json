@@ -1,0 +1,8 @@
+{
+  "name": "Ruang Sajak Coffee & Roastery",
+  "description": "Rasa Mewah di Setiap Seduhan — Menyajikan biji kopi pilihan terbaik dari petani lokal dengan standar kualitas internasional.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
