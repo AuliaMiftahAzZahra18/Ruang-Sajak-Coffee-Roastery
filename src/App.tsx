@@ -138,7 +138,10 @@ export default function App() {
   );
 
   const isLoginView = currentPath === "/login";
-  const isAdminView = currentPath === "/admin";
+  const isAdminView =
+    currentPath === "/admin" ||
+    currentPath === "/admin/login" ||
+    currentPath === "/admin/dashboard";
   const isStandaloneView = isLoginView || isAdminView;
 
   const scrollToSectionForPath = useCallback((path: string) => {
@@ -159,7 +162,12 @@ export default function App() {
     const handlePopState = () => {
       const next = normalizePath(window.location.pathname);
       setCurrentPath(next);
-      if (next !== "/login" && next !== "/admin") {
+      if (
+        next !== "/login" &&
+        next !== "/admin" &&
+        next !== "/admin/login" &&
+        next !== "/admin/dashboard"
+      ) {
         scrollToSectionForPath(next);
       }
     };
@@ -180,7 +188,12 @@ export default function App() {
     }
     setCurrentPath(normalized);
     setIsMobileMenuOpen(false);
-    if (normalized === "/login" || normalized === "/admin") {
+    if (
+      normalized === "/login" ||
+      normalized === "/admin" ||
+      normalized === "/admin/login" ||
+      normalized === "/admin/dashboard"
+    ) {
       window.scrollTo({ top: 0, behavior: "smooth" });
     } else {
       scrollToSectionForPath(normalized);
@@ -205,11 +218,19 @@ export default function App() {
   const handleAdminLogin = (admin: AdminAccount) => {
     setCurrentAdmin(admin);
     window.localStorage.setItem(ADMIN_SESSION_STORAGE_KEY, JSON.stringify(admin));
+    if (currentPath === "/admin/login") {
+      window.history.replaceState({}, "", "/admin");
+      setCurrentPath("/admin");
+    }
   };
 
   const handleAdminLogout = () => {
     setCurrentAdmin(null);
     window.localStorage.removeItem(ADMIN_SESSION_STORAGE_KEY);
+    if (currentPath === "/admin" || currentPath === "/admin/dashboard") {
+      window.history.replaceState({}, "", "/admin/login");
+      setCurrentPath("/admin/login");
+    }
   };
 
   const handleOrderConfirmed = (order: SavedOrder) => {
@@ -375,9 +396,28 @@ export default function App() {
 
   const memberFirstName = currentUser?.name.split(" ")[0] ?? "Login";
 
+  // Tampilan khusus Admin (terpisah total dari tampilan Pelanggan)
+  if (isAdminView) {
+    return (
+      <AdminPage
+        currentAdmin={currentAdmin}
+        orders={savedOrders}
+        seatingSpots={seatingSpots}
+        onAdminLogin={handleAdminLogin}
+        onAdminLogout={handleAdminLogout}
+        onUpdateOrderStatus={handleUpdateOrderStatus}
+        onDeleteOrder={handleDeleteOrder}
+        onToggleSeatingStatus={handleToggleSeatingStatus}
+        onResetSeating={handleResetSeating}
+        onCreateSampleOrder={handleCreateSampleOrder}
+        onNavigate={navigateTo}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#FAF8F5] text-[#1A1615]">
-      {/* Top Bar: 3-Zone Contract */}
+      {/* Top Bar: 3-Zone Contract (100% Pelanggan) */}
       <header className="sticky top-0 z-40 border-b border-[#1A1615]/10 bg-[#FAF8F5]/95 backdrop-blur-sm">
         <div className="mx-auto flex h-18 max-w-7xl items-center justify-between gap-8 px-4 sm:px-6 lg:px-8">
           <a
@@ -426,6 +466,17 @@ export default function App() {
               Galeri
             </a>
             <a
+              href="/faq"
+              onClick={handleLinkClick("/faq")}
+              className={`whitespace-nowrap shrink-0 border-b py-1 transition-colors hover:border-[#D4AF37] hover:text-[#1A1615] ${
+                currentPath === "/faq"
+                  ? "border-[#D4AF37] text-[#1A1615]"
+                  : "border-transparent"
+              }`}
+            >
+              Tanya Jawab
+            </a>
+            <a
               href="/login"
               onClick={handleLinkClick("/login")}
               className={`whitespace-nowrap shrink-0 border-b py-1 transition-colors hover:border-[#D4AF37] hover:text-[#1A1615] ${
@@ -435,17 +486,6 @@ export default function App() {
               }`}
             >
               {memberFirstName}
-            </a>
-            <a
-              href="/admin"
-              onClick={handleLinkClick("/admin")}
-              className={`whitespace-nowrap shrink-0 border-b py-1 transition-colors hover:border-[#D4AF37] hover:text-[#1A1615] ${
-                isAdminView
-                  ? "border-[#D4AF37] text-[#1A1615] font-semibold"
-                  : "border-transparent"
-              }`}
-            >
-              Admin
             </a>
           </nav>
 
@@ -520,15 +560,8 @@ export default function App() {
                 className="border-t border-[#1A1615]/10 pt-3 text-[#8A6D1B]"
               >
                 {currentUser
-                  ? `Pelanggan (${currentUser.name})`
-                  : "Login Pelanggan / Member"}
-              </a>
-              <a
-                href="/admin"
-                onClick={handleLinkClick("/admin")}
-                className="py-1 text-[#1A1615] font-semibold"
-              >
-                {currentAdmin ? "Dashboard Admin (Aktif)" : "Login Admin Kasir"}
+                  ? `Akun Pelanggan (${currentUser.name})`
+                  : "Login / Daftar Pelanggan"}
               </a>
             </div>
           </nav>
@@ -541,21 +574,8 @@ export default function App() {
             currentUser={currentUser}
             orders={savedOrders}
             onAuthSuccess={handleAuthSuccess}
+            onAdminAuthSuccess={handleAdminLogin}
             onLogout={handleLogout}
-            onNavigate={navigateTo}
-          />
-        ) : isAdminView ? (
-          <AdminPage
-            currentAdmin={currentAdmin}
-            orders={savedOrders}
-            seatingSpots={seatingSpots}
-            onAdminLogin={handleAdminLogin}
-            onAdminLogout={handleAdminLogout}
-            onUpdateOrderStatus={handleUpdateOrderStatus}
-            onDeleteOrder={handleDeleteOrder}
-            onToggleSeatingStatus={handleToggleSeatingStatus}
-            onResetSeating={handleResetSeating}
-            onCreateSampleOrder={handleCreateSampleOrder}
             onNavigate={navigateTo}
           />
         ) : (
@@ -1029,16 +1049,7 @@ export default function App() {
                     onClick={handleLinkClick("/login")}
                     className="hover:text-[#D4AF37]"
                   >
-                    {currentUser ? "Akun Pelanggan" : "Login Pelanggan / Member"}
-                  </a>
-                </li>
-                <li>
-                  <a
-                    href="/admin"
-                    onClick={handleLinkClick("/admin")}
-                    className="hover:text-[#D4AF37]"
-                  >
-                    {currentAdmin ? "Dashboard Admin" : "Login Admin Kasir"}
+                    {currentUser ? "Akun Pelanggan" : "Login / Daftar Pelanggan"}
                   </a>
                 </li>
                 <li>
