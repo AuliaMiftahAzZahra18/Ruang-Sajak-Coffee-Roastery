@@ -28,6 +28,12 @@ export const APP_CONFIG = {
     ],
     qrisMerchantId: "ID1026008819204 · NMID Ruang Sajak Senopati",
   },
+  adminAuth: {
+    email: "admin@ruangsajak.com",
+    accessCode: "ruangsajak2026",
+    displayName: "Admin Kasir & Roastery",
+    roleTitle: "Pengelola Operasional · Senopati Flagship",
+  },
   heroImage: "/src/assets/images/hero_ruang_sajak_bar_1797378855154.jpg",
   provenanceStats: [
     { label: "Asal Biji Pilihan", value: "100% Nusantara" },

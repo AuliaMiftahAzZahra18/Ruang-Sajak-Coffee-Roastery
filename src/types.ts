@@ -67,6 +67,44 @@ export interface ChatMessage {
   error?: boolean;
 }
 
+export type UserRole = "customer" | "admin";
+
+export interface MemberAccount {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  createdAt: string;
+}
+
+export interface AdminAccount {
+  id: string;
+  name: string;
+  email: string;
+  roleTitle: string;
+  loggedInAt: string;
+}
+
+export type PaymentMethod = "qris" | "transfer" | "cash";
+export type OrderStatus = "Menunggu" | "Diproses" | "Siap" | "Selesai";
+
+export interface SavedOrder {
+  orderNumber: string;
+  mode: OrderMode;
+  paymentMethod: PaymentMethod;
+  status: OrderStatus;
+  total: number;
+  customerName: string;
+  customerPhone?: string;
+  itemCount: number;
+  itemsSummary?: string[];
+  tableLabel?: string;
+  arrivalWindow: string;
+  baristaNote?: string;
+  createdAt: string;
+  memberEmail?: string;
+}
+
 export function formatRupiah(amount: number): string {
   return `Rp ${amount.toLocaleString("id-ID")}`;
 }

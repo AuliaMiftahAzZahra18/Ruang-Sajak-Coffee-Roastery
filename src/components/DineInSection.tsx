@@ -17,6 +17,7 @@ interface DineInSectionProps {
   onChangeOrderMode: (mode: OrderMode) => void;
   booking: DineInBooking;
   onUpdateBooking: (next: DineInBooking) => void;
+  seatingSpots: SeatingSpot[];
   onAddBarItem: (item: OrderableItem, variant: ServingVariant) => void;
   onOpenCart: () => void;
   totalCartItems: number;
@@ -38,6 +39,7 @@ export function DineInSection({
   onChangeOrderMode,
   booking,
   onUpdateBooking,
+  seatingSpots,
   onAddBarItem,
   onOpenCart,
   totalCartItems,
@@ -47,14 +49,16 @@ export function DineInSection({
   const [recentlyAddedId, setRecentlyAddedId] = useState<string | null>(null);
 
   const menuItems = APP_CONFIG.dineInMenu as DineInMenuItem[];
-  const seatingSpots = APP_CONFIG.seatingAreas as SeatingSpot[];
 
   const filteredMenu =
     selectedCategory === "Semua Menu"
       ? menuItems
       : menuItems.filter((item) => item.category === selectedCategory);
 
-  const selectedSpot = seatingSpots.find((s) => s.id === booking.tableId) ?? seatingSpots[0];
+  const selectedSpot =
+    seatingSpots.find((s) => s.id === booking.tableId) ??
+    seatingSpots.find((s) => s.status === "Tersedia") ??
+    seatingSpots[0];
 
   const getTempForItem = (item: DineInMenuItem): "Panas" | "Dingin" =>
     tempSelections[item.id] ??

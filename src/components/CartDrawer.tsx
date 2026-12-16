@@ -1,7 +1,9 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
+  Check,
   CheckCircle2,
   Coffee,
+  Copy,
   Minus,
   Plus,
   ShoppingBag,
@@ -14,7 +16,10 @@ import {
   formatRupiah,
   type CartItem,
   type DineInBooking,
+  type MemberAccount,
   type OrderMode,
+  type PaymentMethod,
+  type SavedOrder,
   type SeatingSpot,
   type ServingVariant,
 } from "../types";
@@ -24,6 +29,8 @@ interface CartDrawerProps {
   items: CartItem[];
   orderMode: OrderMode;
   booking: DineInBooking;
+  seatingSpots: SeatingSpot[];
+  currentUser: MemberAccount | null;
   onChangeOrderMode: (mode: OrderMode) => void;
   onUpdateBooking: (next: DineInBooking) => void;
   onClose: () => void;
@@ -34,6 +41,7 @@ interface CartDrawerProps {
   ) => void;
   onRemoveItem: (productId: string, variant: ServingVariant) => void;
   onClearCart: () => void;
+  onOrderConfirmed: (order: SavedOrder) => void;
 }
 
 const MODE_LABELS: { id: OrderMode; label: string }[] = [
@@ -42,37 +50,47 @@ const MODE_LABELS: { id: OrderMode; label: string }[] = [
   { id: "delivery", label: "Kirim Kurir" },
 ];
 
+function getPaymentLabel(method: PaymentMethod, mode: OrderMode): string {
+  if (method === "qris") return "QRIS";
+  if (method === "transfer") return "Transfer Bank";
+  return mode === "delivery" ? "COD (Bayar di Tempat)" : "Bayar di Kasir";
+}
+
 export function CartDrawer({
   isOpen,
   items,
   orderMode,
   booking,
+  seatingSpots,
+  currentUser,
   onChangeOrderMode,
   onUpdateBooking,
   onClose,
   onUpdateQty,
   onRemoveItem,
   onClearCart,
+  onOrderConfirmed,
 }: CartDrawerProps) {
-  const [customerName, setCustomerName] = useState("");
-  const [customerPhone, setCustomerPhone] = useState("");
+  const [customerName, setCustomerName] = useState(currentUser?.name ?? "");
+  const [customerPhone, setCustomerPhone] = useState(currentUser?.phone ?? "");
   const [customerAddress, setCustomerAddress] = useState("");
-  const [confirmedOrder, setConfirmedOrder] = useState<{
-    orderNumber: string;
-    mode: OrderMode;
-    total: number;
-    customerName: string;
-    itemCount: number;
-    tableLabel?: string;
-    arrivalWindow: string;
-    baristaNote?: string;
-  } | null>(null);
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("qris");
+  const [copiedAccount, setCopiedAccount] = useState<string | null>(null);
+  const [confirmedOrder, setConfirmedOrder] = useState<SavedOrder | null>(null);
+
+  useEffect(() => {
+    if (currentUser) {
+      setCustomerName((prev) => prev || currentUser.name);
+      setCustomerPhone((prev) => prev || currentUser.phone);
+    }
+  }, [currentUser]);
 
   if (!isOpen) return null;
 
-  const seatingSpots = APP_CONFIG.seatingAreas as SeatingSpot[];
   const selectedSpot =
-    seatingSpots.find((s) => s.id === booking.tableId) ?? seatingSpots[0];
+    seatingSpots.find((s) => s.id === booking.tableId) ??
+    seatingSpots.find((s) => s.status === "Tersedia") ??
+    seatingSpots[0];
 
   const subtotal = items.reduce(
     (sum, item) => sum + item.product.price * item.quantity,
@@ -84,7 +102,50 @@ export function CartDrawer({
 
   const canSubmitEmptyDineIn = orderMode === "dine-in" && items.length === 0;
 
-  const buildWhatsAppOrderUrl = () => {
+  const handleCopyAccount = async (accountNumber: string) => {
+    try {
+      await navigator.clipboard.writeText(accountNumber.replace(/-/g, ""));
+      setCopiedAccount(accountNumber);
+      window.setTimeout(() => setCopiedAccount(null), 1600);
+    } catch {
+      setCopiedAccount(accountNumber);
+      window.setTimeout(() => setCopiedAccount(null), 1600);
+    }
+  };
+
+  const buildWhatsAppOrderUrl = (order?: SavedOrder) => {
+    const activeMode = order?.mode ?? orderMode;
+    const activePayment = order?.paymentMethod ?? paymentMethod;
+    const paymentLabel = getPaymentLabel(activePayment, activeMode);
+
+    if (order) {
+      const msg = [
+        `Halo ${APP_CONFIG.brandName}, saya mengonfirmasi pembayaran untuk:`,
+        `Nomor Tiket: #${order.orderNumber}`,
+        `Nama: ${order.customerName}`,
+        `Layanan: ${
+          order.mode === "dine-in"
+            ? `Dine-In (${order.tableLabel}) · ${order.arrivalWindow}`
+            : order.mode === "pickup"
+              ? `Ambil di Bar · ${order.arrivalWindow}`
+              : "Pengiriman Kurir"
+        }`,
+        `Metode Bayar: ${paymentLabel}`,
+        order.total > 0 ? `Total Tagihan: ${formatRupiah(order.total)}` : "",
+        order.baristaNote ? `Catatan: ${order.baristaNote}` : "",
+        "",
+        activePayment === "cash"
+          ? "Saya akan melakukan pembayaran langsung di kasir/tempat."
+          : "Berikut saya lampirkan bukti pembayaran saya.",
+      ]
+        .filter(Boolean)
+        .join("\n");
+
+      return `https://wa.me/${APP_CONFIG.contact.whatsapp}?text=${encodeURIComponent(
+        msg
+      )}`;
+    }
+
     const modeHeader =
       orderMode === "dine-in"
         ? `DINE-IN · Meja ${selectedSpot.id} (${selectedSpot.area}) · ${booking.guestCount} Tamu · ${booking.arrivalWindow}`
@@ -105,6 +166,7 @@ export function CartDrawer({
     const message = [
       `Halo ${APP_CONFIG.brandName}, saya ingin membuat pesanan:`,
       `Layanan: ${modeHeader}`,
+      `Pembayaran: ${paymentLabel}`,
       "",
       ...lines,
       "",
@@ -147,19 +209,30 @@ export function CartDrawer({
       Math.floor(1000 + Math.random() * 9000)
     )}`;
 
-    setConfirmedOrder({
+    const saved: SavedOrder = {
       orderNumber,
       mode: orderMode,
+      paymentMethod,
+      status: "Menunggu",
       total: subtotal,
       customerName: customerName.trim(),
+      customerPhone: customerPhone.trim(),
       itemCount: totalCount,
+      itemsSummary: items.map(
+        (item) => `${item.product.name} (${item.variant}) x${item.quantity}`
+      ),
       tableLabel:
         orderMode === "dine-in"
           ? `${selectedSpot.id} · ${selectedSpot.area} (${booking.guestCount} Tamu)`
           : undefined,
       arrivalWindow: booking.arrivalWindow,
       baristaNote: booking.baristaNote.trim() || undefined,
-    });
+      createdAt: new Date().toISOString(),
+      memberEmail: currentUser?.email,
+    };
+
+    setConfirmedOrder(saved);
+    onOrderConfirmed(saved);
     onClearCart();
   };
 
@@ -167,6 +240,16 @@ export function CartDrawer({
     setConfirmedOrder(null);
     onClose();
   };
+
+  const paymentOptions: { id: PaymentMethod; label: string; hint: string }[] = [
+    { id: "qris", label: "QRIS", hint: "Scan instan" },
+    { id: "transfer", label: "Transfer Bank", hint: "BCA / Mandiri" },
+    {
+      id: "cash",
+      label: orderMode === "delivery" ? "COD" : "Kasir",
+      hint: orderMode === "delivery" ? "Bayar di tempat" : "Bayar di bar",
+    },
+  ];
 
   return (
     <div
@@ -198,80 +281,159 @@ export function CartDrawer({
 
         <div className="flex-1 overflow-y-auto px-6 py-5">
           {confirmedOrder ? (
-            <div className="border border-[#1A1615]/10 bg-white p-6">
-              <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-sm bg-[#1A1615] text-[#D4AF37]">
+            <div className="space-y-4 border border-[#1A1615]/10 bg-white p-6">
+              <div className="flex h-11 w-11 items-center justify-center rounded-sm bg-[#1A1615] text-[#D4AF37]">
                 <CheckCircle2 className="h-5 w-5" />
               </div>
-              <p className="text-xs font-medium tracking-[0.14em] uppercase text-[#8A6D1B]">
-                {confirmedOrder.mode === "dine-in"
-                  ? "Tiket Meja & Barista Aktif"
-                  : confirmedOrder.mode === "pickup"
-                    ? "Tiket Pengambilan Bar"
-                    : "Konfirmasi Pengiriman"}
-              </p>
-              <h3 className="mt-1 font-serif text-2xl font-semibold text-[#1A1615]">
-                Tiket #{confirmedOrder.orderNumber} Diterima
-              </h3>
-              <p className="mt-2 text-sm leading-relaxed text-[#1A1615]/75">
-                Terima kasih,{" "}
-                <span className="font-semibold">
-                  {confirmedOrder.customerName}
-                </span>
-                .{" "}
-                {confirmedOrder.mode === "dine-in" ? (
-                  <>
-                    Meja{" "}
-                    <span className="font-semibold">
-                      {confirmedOrder.tableLabel}
-                    </span>{" "}
-                    ({confirmedOrder.arrivalWindow}) telah kami tandai.{" "}
-                    {confirmedOrder.itemCount > 0
-                      ? `Barista sedang menyiapkan ${confirmedOrder.itemCount} item pesanan Anda.`
-                      : "Silakan pesan seduhan saat tiba atau tambah menu kapan saja."}
-                  </>
-                ) : confirmedOrder.mode === "pickup" ? (
-                  <>
-                    Sebanyak {confirmedOrder.itemCount} item akan siap di meja
-                    Pick-Up Senopati pada{" "}
-                    <span className="font-semibold">
-                      {confirmedOrder.arrivalWindow}
-                    </span>
-                    .
-                  </>
-                ) : (
-                  <>
-                    Tim roastery kami menyiapkan {confirmedOrder.itemCount} item
-                    dengan total{" "}
-                    <span className="font-semibold tabular-nums">
-                      {formatRupiah(confirmedOrder.total)}
-                    </span>
-                    .
-                  </>
-                )}
-              </p>
+              <div>
+                <p className="text-xs font-medium tracking-[0.14em] uppercase text-[#8A6D1B]">
+                  {confirmedOrder.mode === "dine-in"
+                    ? "Tiket Meja & Barista Aktif"
+                    : confirmedOrder.mode === "pickup"
+                      ? "Tiket Pengambilan Bar"
+                      : "Konfirmasi Pengiriman"}
+                </p>
+                <h3 className="mt-1 font-serif text-2xl font-semibold text-[#1A1615]">
+                  Tiket #{confirmedOrder.orderNumber} Diterima
+                </h3>
+                <p className="mt-2 text-sm leading-relaxed text-[#1A1615]/75">
+                  Terima kasih,{" "}
+                  <span className="font-semibold">
+                    {confirmedOrder.customerName}
+                  </span>
+                  .{" "}
+                  {confirmedOrder.mode === "dine-in" ? (
+                    <>
+                      Meja{" "}
+                      <span className="font-semibold">
+                        {confirmedOrder.tableLabel}
+                      </span>{" "}
+                      ({confirmedOrder.arrivalWindow}) telah kami tandai.
+                    </>
+                  ) : confirmedOrder.mode === "pickup" ? (
+                    <>
+                      Pesanan siap di meja Pick-Up Senopati pada{" "}
+                      <span className="font-semibold">
+                        {confirmedOrder.arrivalWindow}
+                      </span>
+                      .
+                    </>
+                  ) : (
+                    <>
+                      Tim roastery kami menyiapkan {confirmedOrder.itemCount} item
+                      untuk pengiriman Anda.
+                    </>
+                  )}
+                </p>
+              </div>
 
               {confirmedOrder.total > 0 && (
-                <div className="mt-4 flex items-center justify-between border-t border-[#1A1615]/10 pt-3 text-sm">
-                  <span className="text-[#1A1615]/70">Total Tagihan</span>
-                  <span className="font-semibold text-[#1A1615] tabular-nums">
-                    {formatRupiah(confirmedOrder.total)}
-                  </span>
+                <div className="space-y-3 border-t border-[#1A1615]/10 pt-4">
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="text-[#1A1615]/70">Total Tagihan</span>
+                    <span className="text-base font-semibold text-[#1A1615] tabular-nums">
+                      {formatRupiah(confirmedOrder.total)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-[#1A1615]/65">Metode Pembayaran</span>
+                    <span className="font-semibold text-[#8A6D1B]">
+                      {getPaymentLabel(
+                        confirmedOrder.paymentMethod,
+                        confirmedOrder.mode
+                      )}
+                    </span>
+                  </div>
+
+                  {confirmedOrder.paymentMethod === "transfer" && (
+                    <div className="space-y-2 border border-[#1A1615]/10 bg-[#FAF8F5] p-3.5 text-xs">
+                      <p className="font-semibold text-[#1A1615]">
+                        Rekening a.n. {APP_CONFIG.paymentConfig.accountHolder}
+                      </p>
+                      {APP_CONFIG.paymentConfig.banks.map((bank) => (
+                        <div
+                          key={bank.bankName}
+                          className="flex items-center justify-between gap-2 border-t border-[#1A1615]/10 pt-2"
+                        >
+                          <div>
+                            <p className="text-[11px] text-[#1A1615]/60">
+                              {bank.bankName}
+                            </p>
+                            <p className="font-semibold text-[#1A1615] tabular-nums">
+                              {bank.accountNumber}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleCopyAccount(bank.accountNumber)}
+                            className="inline-flex items-center gap-1 border border-[#1A1615]/15 bg-white px-2.5 py-1 text-[11px] font-medium text-[#1A1615] hover:border-[#1A1615]"
+                          >
+                            {copiedAccount === bank.accountNumber ? (
+                              <>
+                                <Check className="h-3 w-3 text-[#8A6D1B]" />
+                                <span>Disalin</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="h-3 w-3" />
+                                <span>Salin</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {confirmedOrder.paymentMethod === "qris" && (
+                    <div className="border border-[#1A1615]/10 bg-[#FAF8F5] p-3.5 text-xs leading-relaxed text-[#1A1615]/80">
+                      <p className="font-semibold text-[#1A1615]">
+                        Pembayaran QRIS Resmi
+                      </p>
+                      <p className="mt-1">
+                        {APP_CONFIG.paymentConfig.qrisMerchantId}
+                      </p>
+                      <p className="mt-1.5 text-[11px] text-[#1A1615]/65">
+                        Tunjukkan tiket #{confirmedOrder.orderNumber} di meja kasir untuk scan QRIS, atau klik tombol WhatsApp di bawah untuk meminta kode QRIS dinamis.
+                      </p>
+                    </div>
+                  )}
+
+                  {confirmedOrder.paymentMethod === "cash" && (
+                    <div className="border border-[#1A1615]/10 bg-[#FAF8F5] p-3.5 text-xs leading-relaxed text-[#1A1615]/80">
+                      {confirmedOrder.mode === "delivery"
+                        ? "Siapkan pembayaran tunai / QRIS kurir sesuai nominal tagihan saat pesanan tiba di alamat Anda."
+                        : `Tunjukkan nomor tiket #${confirmedOrder.orderNumber} kepada barista atau kasir saat pembayaran di tempat.`}
+                    </div>
+                  )}
                 </div>
               )}
 
               {confirmedOrder.baristaNote && (
-                <p className="mt-2 text-xs text-[#1A1615]/65">
+                <p className="text-xs text-[#1A1615]/65">
                   Catatan Barista: {confirmedOrder.baristaNote}
                 </p>
               )}
 
-              <button
-                type="button"
-                onClick={handleClose}
-                className="mt-6 w-full bg-[#1A1615] px-5 py-3 text-sm font-medium text-[#FAF8F5] transition-colors hover:bg-[#2F2826]"
-              >
-                Kembali ke Beranda
-              </button>
+              <div className="grid grid-cols-1 gap-2 pt-2">
+                <a
+                  href={buildWhatsAppOrderUrl(confirmedOrder)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex w-full items-center justify-center bg-[#1A1615] px-5 py-3 text-xs font-semibold text-[#FAF8F5] transition-colors hover:bg-[#2E2725]"
+                >
+                  {confirmedOrder.paymentMethod === "cash"
+                    ? "Kirim Tiket ke WhatsApp Kasir"
+                    : "Kirim Bukti Pembayaran ke WhatsApp"}
+                </a>
+                <button
+                  type="button"
+                  onClick={handleClose}
+                  className="w-full border border-[#1A1615]/20 bg-white px-5 py-2.5 text-xs font-medium text-[#1A1615] transition-colors hover:border-[#1A1615]"
+                >
+                  Kembali ke Beranda
+                </button>
+              </div>
             </div>
           ) : (
             <div className="space-y-5">
@@ -496,54 +658,92 @@ export function CartDrawer({
               {(items.length > 0 || canSubmitEmptyDineIn) && (
                 <form
                   onSubmit={handleConfirmOrder}
-                  className="space-y-3 border-t border-[#1A1615]/10 pt-5"
+                  className="space-y-4 border-t border-[#1A1615]/10 pt-5"
                 >
-                  <p className="text-xs font-semibold tracking-[0.12em] uppercase text-[#1A1615]/70">
-                    {orderMode === "dine-in"
-                      ? "Identitas Tamu Dine-In"
-                      : orderMode === "pickup"
-                        ? "Identitas Pengambil Pesanan"
-                        : "Data Pengiriman & Verifikasi"}
-                  </p>
-                  <input
-                    type="text"
-                    required
-                    value={customerName}
-                    onChange={(e) => setCustomerName(e.target.value)}
-                    placeholder="Nama Lengkap"
-                    className="w-full border border-[#1A1615]/15 bg-white px-3.5 py-2.5 text-sm text-[#1A1615] placeholder:text-[#1A1615]/40 focus:border-[#D4AF37] focus:outline-none"
-                  />
-                  <input
-                    type="tel"
-                    required
-                    value={customerPhone}
-                    onChange={(e) => setCustomerPhone(e.target.value)}
-                    placeholder="Nomor WhatsApp Aktif (mis. 0812...)"
-                    className="w-full border border-[#1A1615]/15 bg-white px-3.5 py-2.5 text-sm text-[#1A1615] placeholder:text-[#1A1615]/40 focus:border-[#D4AF37] focus:outline-none"
-                  />
-                  {orderMode === "delivery" ? (
-                    <textarea
-                      rows={2}
-                      required
-                      value={customerAddress}
-                      onChange={(e) => setCustomerAddress(e.target.value)}
-                      placeholder="Alamat Pengiriman Lengkap & Kode Pos"
-                      className="w-full border border-[#1A1615]/15 bg-white px-3.5 py-2.5 text-sm text-[#1A1615] placeholder:text-[#1A1615]/40 focus:border-[#D4AF37] focus:outline-none"
-                    />
-                  ) : (
+                  {/* Payment Method Selector */}
+                  {items.length > 0 && (
+                    <div>
+                      <p className="mb-2 text-xs font-semibold tracking-[0.12em] uppercase text-[#1A1615]/70">
+                        Metode Pembayaran
+                      </p>
+                      <div className="grid grid-cols-3 gap-2">
+                        {paymentOptions.map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => setPaymentMethod(opt.id)}
+                            className={`flex flex-col items-start border p-2.5 text-left transition-colors ${
+                              paymentMethod === opt.id
+                                ? "border-[#D4AF37] bg-[#1A1615] text-[#FAF8F5]"
+                                : "border-[#1A1615]/15 bg-white text-[#1A1615] hover:border-[#1A1615]"
+                            }`}
+                          >
+                            <span className="text-xs font-semibold">
+                              {opt.label}
+                            </span>
+                            <span
+                              className={`mt-0.5 text-[10px] ${
+                                paymentMethod === opt.id
+                                  ? "text-[#D4AF37]"
+                                  : "text-[#1A1615]/55"
+                              }`}
+                            >
+                              {opt.hint}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="space-y-3">
+                    <p className="text-xs font-semibold tracking-[0.12em] uppercase text-[#1A1615]/70">
+                      {orderMode === "dine-in"
+                        ? "Identitas Tamu Dine-In"
+                        : orderMode === "pickup"
+                          ? "Identitas Pengambil Pesanan"
+                          : "Data Pengiriman & Verifikasi"}
+                    </p>
                     <input
                       type="text"
-                      value={booking.baristaNote}
-                      onChange={(e) =>
-                        onUpdateBooking({
-                          ...booking,
-                          baristaNote: e.target.value,
-                        })
-                      }
-                      placeholder="Catatan khusus untuk barista (opsional)"
+                      required
+                      value={customerName}
+                      onChange={(e) => setCustomerName(e.target.value)}
+                      placeholder="Nama Lengkap"
                       className="w-full border border-[#1A1615]/15 bg-white px-3.5 py-2.5 text-sm text-[#1A1615] placeholder:text-[#1A1615]/40 focus:border-[#D4AF37] focus:outline-none"
                     />
-                  )}
+                    <input
+                      type="tel"
+                      required
+                      value={customerPhone}
+                      onChange={(e) => setCustomerPhone(e.target.value)}
+                      placeholder="Nomor WhatsApp Aktif (mis. 0812...)"
+                      className="w-full border border-[#1A1615]/15 bg-white px-3.5 py-2.5 text-sm text-[#1A1615] placeholder:text-[#1A1615]/40 focus:border-[#D4AF37] focus:outline-none"
+                    />
+                    {orderMode === "delivery" ? (
+                      <textarea
+                        rows={2}
+                        required
+                        value={customerAddress}
+                        onChange={(e) => setCustomerAddress(e.target.value)}
+                        placeholder="Alamat Pengiriman Lengkap & Kode Pos"
+                        className="w-full border border-[#1A1615]/15 bg-white px-3.5 py-2.5 text-sm text-[#1A1615] placeholder:text-[#1A1615]/40 focus:border-[#D4AF37] focus:outline-none"
+                      />
+                    ) : (
+                      <input
+                        type="text"
+                        value={booking.baristaNote}
+                        onChange={(e) =>
+                          onUpdateBooking({
+                            ...booking,
+                            baristaNote: e.target.value,
+                          })
+                        }
+                        placeholder="Catatan khusus untuk barista (opsional)"
+                        className="w-full border border-[#1A1615]/15 bg-white px-3.5 py-2.5 text-sm text-[#1A1615] placeholder:text-[#1A1615]/40 focus:border-[#D4AF37] focus:outline-none"
+                      />
+                    )}
+                  </div>
 
                   {items.length > 0 && (
                     <div className="flex items-center justify-between border-t border-[#1A1615]/10 pt-4">
@@ -556,16 +756,16 @@ export function CartDrawer({
                     </div>
                   )}
 
-                  <div className="grid grid-cols-1 gap-2.5 pt-2">
+                  <div className="grid grid-cols-1 gap-2.5 pt-1">
                     <button
                       type="submit"
                       className="w-full bg-[#1A1615] px-5 py-3.5 text-sm font-medium text-[#FAF8F5] transition-colors hover:bg-[#2E2725]"
                     >
                       {orderMode === "dine-in"
-                        ? "Kirim Tiket Dine-In ke Barista"
+                        ? "Konfirmasi & Lihat Instruksi Bayar"
                         : orderMode === "pickup"
                           ? "Konfirmasi Ambil di Bar"
-                          : "Konfirmasi Pesanan (COD / Transfer)"}
+                          : "Konfirmasi & Lihat Instruksi Bayar"}
                     </button>
                     <a
                       href={buildWhatsAppOrderUrl()}
@@ -573,7 +773,7 @@ export function CartDrawer({
                       rel="noopener noreferrer"
                       className="inline-flex w-full items-center justify-center border border-[#1A1615]/20 bg-white px-5 py-3 text-sm font-medium text-[#1A1615] transition-colors hover:border-[#1A1615]"
                     >
-                      Kirim Langsung via WhatsApp Barista
+                      Pesan Langsung via WhatsApp Kasir
                     </a>
                   </div>
                 </form>
