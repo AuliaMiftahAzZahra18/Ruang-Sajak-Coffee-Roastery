@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from "react";
-import { ArrowLeft, Coffee, LogOut, Receipt, ShieldCheck, User } from "lucide-react";
+import { ArrowLeft, Coffee, LogOut, Receipt, User } from "lucide-react";
 import { APP_CONFIG } from "../../appConfig.js";
 import { SafeImage } from "./SafeImage";
 import {
   formatRupiah,
+  type AdminAccount,
   type MemberAccount,
   type OrderStatus,
   type SavedOrder,
@@ -17,6 +18,7 @@ interface LoginPageProps {
   currentUser: MemberAccount | null;
   orders: SavedOrder[];
   onAuthSuccess: (member: MemberAccount) => void;
+  onAdminAuthSuccess: (admin: AdminAccount) => void;
   onLogout: () => void;
   onNavigate: (path: string) => void;
 }
@@ -55,6 +57,7 @@ export function LoginPage({
   currentUser,
   orders,
   onAuthSuccess,
+  onAdminAuthSuccess,
   onLogout,
   onNavigate,
 }: LoginPageProps) {
@@ -75,6 +78,23 @@ export function LoginPage({
       return;
     }
 
+    // Jika pemilik/admin memasukkan kredensial admin di form masuk, arahkan langsung ke Dashboard Admin
+    if (
+      mode === "login" &&
+      normalizedEmail === APP_CONFIG.adminAuth.email.toLowerCase() &&
+      password.trim() === APP_CONFIG.adminAuth.accessCode
+    ) {
+      onAdminAuthSuccess({
+        id: "admin-senopati-01",
+        name: APP_CONFIG.adminAuth.displayName,
+        email: APP_CONFIG.adminAuth.email,
+        roleTitle: APP_CONFIG.adminAuth.roleTitle,
+        loggedInAt: new Date().toISOString(),
+      });
+      onNavigate("/admin");
+      return;
+    }
+
     const members = loadMembers();
 
     if (mode === "register") {
@@ -86,8 +106,13 @@ export function LoginPage({
         setErrorMessage("Kata sandi minimal 6 karakter.");
         return;
       }
-      if (members.some((m) => m.email === normalizedEmail)) {
-        setErrorMessage("Email tersebut sudah terdaftar. Silakan masuk dengan akun Anda.");
+      if (
+        normalizedEmail === APP_CONFIG.adminAuth.email.toLowerCase() ||
+        members.some((m) => m.email === normalizedEmail)
+      ) {
+        setErrorMessage(
+          "Email tersebut sudah terdaftar. Silakan masuk dengan akun Anda."
+        );
         return;
       }
 
@@ -110,7 +135,7 @@ export function LoginPage({
     );
     if (!existing) {
       setErrorMessage(
-        "Email atau kata sandi belum cocok. Jika belum punya akun pelanggan, pilih tab Daftar Pelanggan."
+        "Email atau kata sandi belum cocok. Jika belum punya akun, pilih tab Daftar Pelanggan."
       );
       return;
     }
@@ -129,32 +154,14 @@ export function LoginPage({
   return (
     <section className="min-h-[calc(100vh-4.5rem)] bg-[#FAF8F5] py-12 lg:py-16">
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <button
-            type="button"
-            onClick={() => onNavigate("/")}
-            className="inline-flex items-center gap-2 text-xs font-medium text-[#1A1615]/70 transition-colors hover:text-[#1A1615]"
-          >
-            <ArrowLeft className="h-4 w-4 text-[#8A6D1B]" />
-            <span>Kembali ke Beranda</span>
-          </button>
-
-          {/* Role Switcher */}
-          <div className="inline-flex border border-[#1A1615]/15 bg-white p-1 text-xs">
-            <span className="inline-flex items-center gap-1.5 bg-[#1A1615] px-3.5 py-1.5 font-semibold text-[#FAF8F5]">
-              <User className="h-3.5 w-3.5 text-[#D4AF37]" />
-              <span>Portal Pelanggan</span>
-            </span>
-            <button
-              type="button"
-              onClick={() => onNavigate("/admin")}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 font-medium text-[#1A1615]/70 transition-colors hover:text-[#1A1615]"
-            >
-              <ShieldCheck className="h-3.5 w-3.5" />
-              <span>Portal Admin</span>
-            </button>
-          </div>
-        </div>
+        <button
+          type="button"
+          onClick={() => onNavigate("/")}
+          className="inline-flex items-center gap-2 text-xs font-medium text-[#1A1615]/70 transition-colors hover:text-[#1A1615]"
+        >
+          <ArrowLeft className="h-4 w-4 text-[#8A6D1B]" />
+          <span>Kembali ke Beranda</span>
+        </button>
 
         {currentUser ? (
           <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12">
@@ -422,22 +429,9 @@ export function LoginPage({
                   type="submit"
                   className="mt-2 w-full bg-[#1A1615] px-6 py-3.5 text-sm font-medium text-[#FAF8F5] transition-colors hover:bg-[#2E2725]"
                 >
-                  {mode === "login"
-                    ? "Masuk sebagai Pelanggan"
-                    : "Buat Akun Pelanggan"}
+                  {mode === "login" ? "Masuk Sekarang" : "Buat Akun Pelanggan"}
                 </button>
               </form>
-
-              <p className="mt-5 text-xs text-[#1A1615]/65">
-                Anda pengelola / kasir kedai?{" "}
-                <button
-                  type="button"
-                  onClick={() => onNavigate("/admin")}
-                  className="font-semibold text-[#8A6D1B] underline underline-offset-4 hover:text-[#1A1615]"
-                >
-                  Masuk di Portal Admin
-                </button>
-              </p>
             </div>
 
             <div className="relative hidden lg:col-span-6 lg:block">

@@ -1,13 +1,16 @@
 import { useEffect, useState, type FormEvent } from "react";
 import {
+  Building2,
   Check,
   CheckCircle2,
   Coffee,
   Copy,
   Minus,
   Plus,
+  QrCode,
   ShoppingBag,
   Trash2,
+  Wallet,
   X,
 } from "lucide-react";
 import { APP_CONFIG } from "../../appConfig.js";
@@ -241,14 +244,14 @@ export function CartDrawer({
     onClose();
   };
 
-  const paymentOptions: { id: PaymentMethod; label: string; hint: string }[] = [
-    { id: "qris", label: "QRIS", hint: "Scan instan" },
+  const paymentOptions: {
+    id: PaymentMethod;
+    label: string;
+    hint: string;
+  }[] = [
+    { id: "cash", label: "Bayar di Kasir", hint: orderMode === "delivery" ? "Tunai / COD" : "Tunai / EDC" },
+    { id: "qris", label: "QRIS", hint: "Scan semua e-wallet" },
     { id: "transfer", label: "Transfer Bank", hint: "BCA / Mandiri" },
-    {
-      id: "cash",
-      label: orderMode === "delivery" ? "COD" : "Kasir",
-      hint: orderMode === "delivery" ? "Bayar di tempat" : "Bayar di bar",
-    },
   ];
 
   return (
@@ -386,24 +389,38 @@ export function CartDrawer({
                   )}
 
                   {confirmedOrder.paymentMethod === "qris" && (
-                    <div className="border border-[#1A1615]/10 bg-[#FAF8F5] p-3.5 text-xs leading-relaxed text-[#1A1615]/80">
-                      <p className="font-semibold text-[#1A1615]">
-                        Pembayaran QRIS Resmi
-                      </p>
-                      <p className="mt-1">
-                        {APP_CONFIG.paymentConfig.qrisMerchantId}
-                      </p>
-                      <p className="mt-1.5 text-[11px] text-[#1A1615]/65">
-                        Tunjukkan tiket #{confirmedOrder.orderNumber} di meja kasir untuk scan QRIS, atau klik tombol WhatsApp di bawah untuk meminta kode QRIS dinamis.
+                    <div className="border border-[#1A1615]/10 bg-[#FAF8F5] p-4 text-xs leading-relaxed text-[#1A1615]/80">
+                      <div className="flex items-center gap-3">
+                        <div className="flex h-14 w-14 shrink-0 items-center justify-center border border-[#1A1615]/20 bg-white text-[#1A1615]">
+                          <QrCode className="h-9 w-9" />
+                        </div>
+                        <div>
+                          <p className="font-semibold text-[#1A1615]">
+                            Pembayaran QRIS Resmi
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-[#1A1615]/75">
+                            {APP_CONFIG.paymentConfig.qrisMerchantId}
+                          </p>
+                        </div>
+                      </div>
+                      <p className="mt-2.5 text-[11px] text-[#1A1615]/65">
+                        Scan QRIS di meja kasir dengan menyebut tiket #{confirmedOrder.orderNumber}, atau klik tombol WhatsApp di bawah untuk meminta kode QRIS langsung.
                       </p>
                     </div>
                   )}
 
                   {confirmedOrder.paymentMethod === "cash" && (
                     <div className="border border-[#1A1615]/10 bg-[#FAF8F5] p-3.5 text-xs leading-relaxed text-[#1A1615]/80">
-                      {confirmedOrder.mode === "delivery"
-                        ? "Siapkan pembayaran tunai / QRIS kurir sesuai nominal tagihan saat pesanan tiba di alamat Anda."
-                        : `Tunjukkan nomor tiket #${confirmedOrder.orderNumber} kepada barista atau kasir saat pembayaran di tempat.`}
+                      <p className="font-semibold text-[#1A1615]">
+                        {confirmedOrder.mode === "delivery"
+                          ? "Bayar di Tempat (COD)"
+                          : "Bayar di Kasir Ruang Sajak"}
+                      </p>
+                      <p className="mt-1">
+                        {confirmedOrder.mode === "delivery"
+                          ? "Siapkan pembayaran tunai / QRIS kurir sesuai nominal tagihan saat pesanan tiba di alamat Anda."
+                          : `Tunjukkan nomor tiket #${confirmedOrder.orderNumber} kepada kasir saat melakukan pembayaran tunai/kartu di tempat.`}
+                      </p>
                     </div>
                   )}
                 </div>
@@ -661,29 +678,51 @@ export function CartDrawer({
                   className="space-y-4 border-t border-[#1A1615]/10 pt-5"
                 >
                   {/* Payment Method Selector */}
-                  {items.length > 0 && (
-                    <div>
-                      <p className="mb-2 text-xs font-semibold tracking-[0.12em] uppercase text-[#1A1615]/70">
-                        Metode Pembayaran
-                      </p>
-                      <div className="grid grid-cols-3 gap-2">
-                        {paymentOptions.map((opt) => (
+                  <div>
+                    <p className="mb-2 text-xs font-semibold tracking-[0.12em] uppercase text-[#1A1615]/70">
+                      Pilih Metode Pembayaran
+                    </p>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                      {paymentOptions.map((opt) => {
+                        const isSelected = paymentMethod === opt.id;
+                        return (
                           <button
                             key={opt.id}
                             type="button"
                             onClick={() => setPaymentMethod(opt.id)}
-                            className={`flex flex-col items-start border p-2.5 text-left transition-colors ${
-                              paymentMethod === opt.id
+                            className={`flex flex-col items-start border p-3 text-left transition-colors ${
+                              isSelected
                                 ? "border-[#D4AF37] bg-[#1A1615] text-[#FAF8F5]"
                                 : "border-[#1A1615]/15 bg-white text-[#1A1615] hover:border-[#1A1615]"
                             }`}
                           >
-                            <span className="text-xs font-semibold">
-                              {opt.label}
-                            </span>
+                            <div className="flex w-full items-center justify-between gap-1">
+                              <span className="text-xs font-semibold">
+                                {opt.label}
+                              </span>
+                              {opt.id === "cash" ? (
+                                <Wallet
+                                  className={`h-3.5 w-3.5 shrink-0 ${
+                                    isSelected ? "text-[#D4AF37]" : "text-[#8A6D1B]"
+                                  }`}
+                                />
+                              ) : opt.id === "qris" ? (
+                                <QrCode
+                                  className={`h-3.5 w-3.5 shrink-0 ${
+                                    isSelected ? "text-[#D4AF37]" : "text-[#8A6D1B]"
+                                  }`}
+                                />
+                              ) : (
+                                <Building2
+                                  className={`h-3.5 w-3.5 shrink-0 ${
+                                    isSelected ? "text-[#D4AF37]" : "text-[#8A6D1B]"
+                                  }`}
+                                />
+                              )}
+                            </div>
                             <span
-                              className={`mt-0.5 text-[10px] ${
-                                paymentMethod === opt.id
+                              className={`mt-1 text-[10px] ${
+                                isSelected
                                   ? "text-[#D4AF37]"
                                   : "text-[#1A1615]/55"
                               }`}
@@ -691,10 +730,61 @@ export function CartDrawer({
                               {opt.hint}
                             </span>
                           </button>
-                        ))}
-                      </div>
+                        );
+                      })}
                     </div>
-                  )}
+
+                    {/* Live Preview of Selected Payment Instructions */}
+                    <div className="mt-2.5 border border-[#1A1615]/10 bg-white p-3 text-xs text-[#1A1615]/80">
+                      {paymentMethod === "cash" && (
+                        <p>
+                          <strong className="text-[#1A1615]">Bayar di Kasir:</strong>{" "}
+                          {orderMode === "delivery"
+                            ? "Bayar tunai atau QRIS saat kurir tiba di lokasi Anda."
+                            : "Selesaikan pembayaran tunai atau kartu langsung di meja kasir Ruang Sajak."}
+                        </p>
+                      )}
+                      {paymentMethod === "qris" && (
+                        <div>
+                          <p className="font-semibold text-[#1A1615]">
+                            QRIS · {APP_CONFIG.paymentConfig.accountHolder}
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-[#1A1615]/65">
+                            Mendukung BCA Mobile, Mandiri Livin, GoPay, OVO, Dana, dan ShopeePay ({APP_CONFIG.paymentConfig.qrisMerchantId}).
+                          </p>
+                        </div>
+                      )}
+                      {paymentMethod === "transfer" && (
+                        <div className="space-y-1.5">
+                          <p className="font-semibold text-[#1A1615]">
+                            Transfer Bank a.n. {APP_CONFIG.paymentConfig.accountHolder}
+                          </p>
+                          {APP_CONFIG.paymentConfig.banks.map((bank) => (
+                            <div
+                              key={bank.bankName}
+                              className="flex items-center justify-between gap-2 text-[11px]"
+                            >
+                              <span>
+                                {bank.bankName}:{" "}
+                                <strong className="tabular-nums text-[#1A1615]">
+                                  {bank.accountNumber}
+                                </strong>
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => handleCopyAccount(bank.accountNumber)}
+                                className="inline-flex items-center gap-1 border border-[#1A1615]/15 bg-[#FAF8F5] px-2 py-0.5 text-[10px] font-medium text-[#1A1615] hover:border-[#1A1615]"
+                              >
+                                {copiedAccount === bank.accountNumber
+                                  ? "Disalin"
+                                  : "Salin"}
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
 
                   <div className="space-y-3">
                     <p className="text-xs font-semibold tracking-[0.12em] uppercase text-[#1A1615]/70">
