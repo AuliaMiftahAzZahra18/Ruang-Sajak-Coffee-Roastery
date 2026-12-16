@@ -20,6 +20,14 @@ export const APP_CONFIG = {
     address: "Jl. Senopati Raya No. 48, Kebayoran Baru, Jakarta Selatan",
     hours: "Setiap Hari · 07.00 – 22.00 WIB",
   },
+  paymentConfig: {
+    accountHolder: "Ruang Sajak Coffee & Roastery",
+    banks: [
+      { bankName: "Bank BCA", accountNumber: "5480-1290-88" },
+      { bankName: "Bank Mandiri", accountNumber: "124-00-0987654-3" },
+    ],
+    qrisMerchantId: "ID1026008819204 · NMID Ruang Sajak Senopati",
+  },
   heroImage: "/src/assets/images/hero_ruang_sajak_bar_1797378855154.jpg",
   provenanceStats: [
     { label: "Asal Biji Pilihan", value: "100% Nusantara" },
